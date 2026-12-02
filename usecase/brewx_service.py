@@ -260,8 +260,37 @@ class BrewXService:
 
             print(f"[SEQ][PIC] save Up_L: {up_name} <- Place({saved_point_name}) + z30 -> {up_pose}")
 
-            # DB 저장은 Up로
-            self.points_manager.update_point_in_db(up_name, up_pose)
+            # 픽업존은 기준점 4개(PIC1_1/1_2/6_1/6_2_Up_L)의 X·Y·Z로만 계산된다.
+            # pic12(1번·2열)는 1번 X·2열 Y·Z, pic61(6번·1열)은 6번 X·1열 Y·Z를 정하므로
+            # 조정값을 기준점 4개에 일관되게 저장해야 재계산 후에도 유지된다. (rx,ry,rz는 각 점 값 유지)
+            base_names = ("PIC1_1_Up_L", "PIC1_2_Up_L", "PIC6_1_Up_L", "PIC6_2_Up_L")
+            base = {n: self._get_point(n) for n in base_names}
+            if up_name in ("PIC1_2_Up_L", "PIC6_1_Up_L") and all(base.values()):
+                a1, b1, c = base["PIC1_1_Up_L"][:3]
+                a2, b2 = base["PIC6_1_Up_L"][0], base["PIC1_2_Up_L"][1]
+                if up_name == "PIC1_2_Up_L":
+                    a1, b2, c = up_pose[:3]
+                else:
+                    a2, b1, c = up_pose[:3]
+                xyz = {"PIC1_1_Up_L": [a1, b1, c], "PIC1_2_Up_L": [a1, b2, c],
+                       "PIC6_1_Up_L": [a2, b1, c], "PIC6_2_Up_L": [a2, b2, c]}
+                for n in base_names:
+                    self.points_manager.update_point_in_db(n, xyz[n] + list(base[n][3:6]))
+                up_pose = xyz[up_name] + list(base[up_name][3:6])
+
+                # 재시작과 같은 방식으로 다시 계산 → 저장 직후와 재시작 후 좌표가 같아진다
+                self.points_manager.reload_points()
+                for i in range(1, 7):
+                    for r in ("1", "2"):
+                        up = self._get_point(f"PIC{i}_{r}_Up_L")
+                        pl = self._get_point(f"PIC{i}_{r}_Place_L")
+                        # 생성 좌표는 소수 1자리 반올림이라 0.05 이내는 일치로 본다
+                        ok = bool(up and pl) and abs(up[0] - pl[0]) < 0.06 and abs(up[1] - pl[1]) < 0.06 \
+                            and abs(up[2] - pl[2] - 30) < 0.06
+                        print(f"[SEQ][PIC] PIC{i}_{r} Up={up[:3] if up else None} Place={pl[:3] if pl else None} {'OK' if ok else 'MISMATCH'}")
+            else:
+                # 기준점이 없거나 다른 칸: 기존 방식(해당 Up만 저장)
+                self.points_manager.update_point_in_db(up_name, up_pose)
 
             # 캐시도 Up 반영(다음 동작/복귀에 활용)
             self._set_point_cache(up_name, up_pose)
