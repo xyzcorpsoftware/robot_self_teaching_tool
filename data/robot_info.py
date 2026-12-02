@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Dict, Any, Optional, Tuple
 
 import pymysql
+from data.db_data import DB_CONFIG
 
 
 @dataclass
@@ -30,10 +31,10 @@ class RobotInfoManager:
 
     def __init__(
         self,
-        host: str = "localhost",
-        user: str = "baris",
-        password: str = "xyz20190529",
-        database: str = "baris_brew",
+        host: str = DB_CONFIG.config["host"],
+        user: str = DB_CONFIG.config["user"],
+        password: str = DB_CONFIG.config["password"],
+        database: str = DB_CONFIG.config["database"],
         table: str = "T_ROBOT_INFO",
         auto_load: bool = True,
     ):
@@ -58,7 +59,8 @@ class RobotInfoManager:
             user=self.user,
             password=self.password,
             database=self.database,
-            charset="utf8mb4",
+            port=DB_CONFIG.config["port"],
+            charset=DB_CONFIG.config["charset"],
         )
 
     def load_robot_info_from_db(self):
