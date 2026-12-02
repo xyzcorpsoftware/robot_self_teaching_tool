@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Any
 
 import pymysql
+from data.db_data import DB_CONFIG
 
 
 @dataclass
@@ -23,10 +24,10 @@ class RobotPointsManager:
 
     def __init__(
         self,
-        host: str = "localhost",
-        user: str = "baris",
-        password: str = "xyz20190529",
-        database: str = "baris_brew",
+        host: str = DB_CONFIG.config["host"],
+        user: str = DB_CONFIG.config["user"],
+        password: str = DB_CONFIG.config["password"],
+        database: str = DB_CONFIG.config["database"],
         table: str = "T_ROBOT_POINTS",
     ):
         self.host = host
@@ -54,7 +55,8 @@ class RobotPointsManager:
                 user=self.user,
                 password=self.password,
                 database=self.database,
-                charset="utf8mb4",
+                port=DB_CONFIG.config["port"],
+                charset=DB_CONFIG.config["charset"],
             )
         except Exception as error:
             print("[PointDB][ERROR] Connection failed:\n", traceback.format_exc())
@@ -340,10 +342,10 @@ class BrewPointsManager:
     """
     def __init__(
         self,
-        host: str = "localhost",
-        user: str = "baris",
-        password: str = "xyz20190529",
-        database: str = "baris_brew",
+        host: str = DB_CONFIG.config["host"],
+        user: str = DB_CONFIG.config["user"],
+        password: str = DB_CONFIG.config["password"],
+        database: str = DB_CONFIG.config["database"],
         table: str = "T_ROBOT_POINTS",
     ):
         self.host = host
@@ -368,7 +370,8 @@ class BrewPointsManager:
                 user=self.user,
                 password=self.password,
                 database=self.database,
-                charset="utf8mb4",
+                port=DB_CONFIG.config["port"],
+                charset=DB_CONFIG.config["charset"],
             )
         except Exception as error:
             print("[PointDB][ERROR] Connection failed:\n", traceback.format_exc())

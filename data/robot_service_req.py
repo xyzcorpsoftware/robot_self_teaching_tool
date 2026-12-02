@@ -1,4 +1,5 @@
 import pymysql
+from data.db_data import DB_CONFIG
 import traceback
 
 class RobotReqData:
@@ -28,10 +29,10 @@ class RobotServiceReqManager:
 
     def __init__(
         self,
-        host: str = "localhost",
-        user: str = "baris",
-        password: str = "xyz20190529",
-        database: str = "baris_brew",
+        host: str = DB_CONFIG.config["host"],
+        user: str = DB_CONFIG.config["user"],
+        password: str = DB_CONFIG.config["password"],
+        database: str = DB_CONFIG.config["database"],
         table: str = "T_ROBOT_SERVICE_REQ",
     ):
         self.host = host
@@ -46,7 +47,8 @@ class RobotServiceReqManager:
             user=self.user,
             password=self.password,
             database=self.database,
-            charset="utf8mb4",
+            port=DB_CONFIG.config["port"],
+            charset=DB_CONFIG.config["charset"],
         )
 
     def get_rail_pos(self, command : str, no : int):

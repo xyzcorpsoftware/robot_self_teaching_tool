@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from data.db_data import DB_CONFIG
 from data.robot_info import RobotInfoManager
 from data.robot_service_req import RobotServiceReqManager
 
@@ -25,18 +26,18 @@ class BrewService:
         self.DEFAULT_RETURN_ACC = 25
 
         self.robot_info = RobotInfoManager(
-            host=getattr(self.points_manager, "host", "localhost"),
-            user=getattr(self.points_manager, "user", "baris"),
-            password=getattr(self.points_manager, "password", "xyz20190529"),
-            database=getattr(self.points_manager, "database", "baris_brew"),
+            host=getattr(self.points_manager, "host", DB_CONFIG.config["host"]),
+            user=getattr(self.points_manager, "user", DB_CONFIG.config["user"]),
+            password=getattr(self.points_manager, "password", DB_CONFIG.config["password"]),
+            database=getattr(self.points_manager, "database", DB_CONFIG.config["database"]),
             table="T_ROBOT_INFO",
             auto_load=True,
         )
         self.robot_srv_manager = RobotServiceReqManager(
-            host=getattr(self.points_manager, "host", "localhost"),
-            user=getattr(self.points_manager, "user", "baris"),
-            password=getattr(self.points_manager, "password", "xyz20190529"),
-            database=getattr(self.points_manager, "database", "baris_brew"),
+            host=getattr(self.points_manager, "host", DB_CONFIG.config["host"]),
+            user=getattr(self.points_manager, "user", DB_CONFIG.config["user"]),
+            password=getattr(self.points_manager, "password", DB_CONFIG.config["password"]),
+            database=getattr(self.points_manager, "database", DB_CONFIG.config["database"]),
             table="T_ROBOT_SERVICE_REQ",
         )
         self.use_real_robot = use_real_robot
