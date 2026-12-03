@@ -1,5 +1,6 @@
 import os
 import re
+import signal
 import sys
 import traceback
 from pathlib import Path
@@ -8,9 +9,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from PyQt5 import uic
-from PyQt5.QtGui import QPixmap
+from PyQt5.QtGui import QPixmap, QTextCursor
 from PyQt5.QtWidgets import QDialog, QPushButton, QLabel, QWidget, QHBoxLayout, QVBoxLayout, QFrame
-from PyQt5.QtWidgets import QInputDialog
+from PyQt5.QtWidgets import QInputDialog, QMessageBox, QPlainTextEdit
 from PyQt5.QtWidgets import QGridLayout, QGroupBox
 
 from PyQt5.QtCore import Qt, QTimer
@@ -19,6 +20,42 @@ from ui.jog_tcp_dialog import TCPJogDialog
 from ui.jog_joint_dialog import JointJogDialog
 from usecase.brew_service import BrewService
 import pymysql
+
+class LogDialog(QDialog):
+    """실행기(.deb)가 저장하는 티칭툴 출력 파일(TT_LOG_FILE)을 따라 읽어 보여주는 창"""
+
+    def __init__(self, path, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Log")
+        self.resize(820, 620)
+        self.path = path
+        self.offset = 0
+        self.text = QPlainTextEdit(self)
+        self.text.setReadOnly(True)
+        self.text.setMaximumBlockCount(5000)
+        self.text.setStyleSheet("font-family: monospace; font-size: 12px;")
+        QVBoxLayout(self).addWidget(self.text)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.read_more)
+        self.timer.start(500)
+        self.read_more()
+
+    def read_more(self):
+        try:
+            with open(self.path, encoding="utf-8", errors="replace") as f:
+                f.seek(self.offset)
+                chunk = f.read()
+                self.offset = f.tell()
+        except OSError:
+            return
+        if chunk:
+            bar = self.text.verticalScrollBar()
+            at_end = bar.value() == bar.maximum()
+            self.text.moveCursor(QTextCursor.End)
+            self.text.insertPlainText(chunk)
+            if at_end:  # 위로 올려서 보는 중이면 따라 내려가지 않음
+                bar.setValue(bar.maximum())
+
 
 """
     Main Window
@@ -112,6 +149,8 @@ class MainWindow(QDialog):
         else:
             self._bind_buttons()
 
+        self._add_launcher_buttons()
+
         # 초기 상태 갱신
         self.update_robot_state()
 
@@ -119,6 +158,40 @@ class MainWindow(QDialog):
         self.state_timer = QTimer(self)
         self.state_timer.timeout.connect(self.update_robot_state)
         self.state_timer.start(3000)  # 3초마다
+
+    def _add_launcher_buttons(self):
+        """실행기(.deb)로 실행했을 때만 우측 상단에 Log/Update 버튼 표시 (python3 main.py 실행에는 없음)"""
+        if not os.environ.get("TT_LAUNCHER_PID"):
+            return
+        if self.is_brew_ui:  # 버튼 자리만큼 아래로
+            container = self.findChild(QWidget, "brew_container")
+            if container:
+                container.move(container.x(), container.y() + 24)
+        right = self.width() - 20
+        self.log_dialog = None
+        self.btn_log = QPushButton("Log", self)
+        self.btn_log.setGeometry(right - 176, 8, 86, 30)
+        self.btn_log.clicked.connect(self.open_log)
+        self.btn_update = QPushButton("Update", self)
+        self.btn_update.setGeometry(right - 86, 8, 86, 30)
+        self.btn_update.clicked.connect(self.request_update)
+        newest = os.environ.get("TT_UPDATE")
+        if newest:  # 실행기가 더 새 버전을 찾은 경우만 강조
+            self.btn_update.setToolTip(f"새 버전 {newest}")
+            self.btn_update.setStyleSheet("background:#1f6f9f; color:white; font-weight:bold;")
+
+    def open_log(self):
+        if self.log_dialog is None:
+            self.log_dialog = LogDialog(os.environ.get("TT_LOG_FILE", ""), self)
+        self.log_dialog.show()
+        self.log_dialog.raise_()
+
+    def request_update(self):
+        # 실행기 창(버전 목록)을 띄운다. 버전 교체·재실행은 실행기가 처리.
+        try:
+            os.kill(int(os.environ["TT_LAUNCHER_PID"]), signal.SIGUSR1)
+        except (KeyError, ValueError, OSError, AttributeError):
+            QMessageBox.warning(self, "Update", "실행기를 찾을 수 없습니다.\n터미널에서 robot-teaching-tool --select 로 실행하세요.")
 
     def _bind_buttons(self):
         """
