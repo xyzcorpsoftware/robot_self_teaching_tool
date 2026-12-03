@@ -45,6 +45,12 @@ class RobotPointsManager:
 
         print(f"[PM] Initialized with {len(self.points_dict)} points.")
 
+    def reload_points(self):
+        """DB 재조회 + 상대/PIC 좌표 재계산 (티칭툴 재시작과 같은 결과)"""
+        self.load_points_from_db()
+        self.add_relative_points()
+        self.add_pic_relative_points()
+
     # ─────────────────────────────────────────────
     # DB
     # ─────────────────────────────────────────────
