@@ -24,6 +24,11 @@ class RobotPointsManager:
     # 픽업존 네 모서리 방식 (BREWX): 네 모서리(1_1, 1_2, 6_1, 6_2)는 티칭한 위치 그대로, 가운데 칸은 등분.
     # False면 기존 방식(네 모서리를 직사각형으로 보고 숫자 5개로 계산, pic12·pic61 두 칸 티칭) - SLIM 계열
     pic_corner_mode = True
+    # 1줄 놓고 로봇 쪽으로 빠지는 거리 (운영 코드와 동일: BREWX 60, SLIM 100)
+    pic_1_ret_y_offset = 60
+    # 손목 0°일 때 TCP → 컵 중심 (베이스 x, y mm). tools/tcp_rz_check.py로 측정.
+    # 손목을 돌린 모서리(예: ±15°) 값에서 컵 밀림을 빼고 가운데 칸을 나누는 데만 쓴다. (0, 0)이면 보정 없음
+    pic_tcp_cup_offset = (0.0, 0.0)
 
     def __init__(
         self,
@@ -263,7 +268,7 @@ class RobotPointsManager:
                 f"PIC{i}_App_L": [xi, yi + 30, zi + 130],
                 f"PIC{i}_1_Up_L": [xi, yi, zi],
                 f"PIC{i}_1_Place_L": [xi, yi, zi - 30],
-                f"PIC{i}_1_Ret_L": [xi, yi + 60, zi - 30],
+                f"PIC{i}_1_Ret_L": [xi, yi + self.pic_1_ret_y_offset, zi - 30],
                 f"PIC{i}_2_Up_L": [xi, B2, zi],
                 f"PIC{i}_2_Place_L": [xi, B2, zi - 30],
                 f"PIC{i}_2_Ret_L": [xi, yi + 60, zi - 30],
@@ -308,18 +313,28 @@ class RobotPointsManager:
         """
         네 모서리 방식. 손목을 돌리는 2줄 양끝(rz ±10)은 컵이 옆으로 밀려서(TCP ≠ 컵 중심)
         1줄과 같은 X로는 칸 중앙에 못 놓는다 → 모서리마다 티칭한 위치를 그대로 쓴다.
-        - 칸 Up이 DB에 있으면(모서리, 또는 따로 티칭한 칸) 그 위치 그대로, Place = Up - 30
+        - 칸 Up이 DB에 있으면(모서리, 또는 따로 티칭한 칸) 그 위치 그대로(rz 포함), Place = Up - 30
         - 가운데 칸: X는 두 줄 모두 1줄 양끝(1_1~6_1) 사이 등분 (2줄 양끝 X엔 rz 보정이 섞여 있어서)
                      Y·Z는 줄마다 그 줄 양끝 사이 등분, rz 0
-        - App / Ret / Ret_Up은 그 칸 1줄 위치 기준 (기존 규칙과 같은 오프셋)
-        네 모서리가 직사각형으로 맞춰진 DB면 기존 방식과 결과가 같다.
+                     모서리를 손목 돌려(rz) 티칭했으면 pic_tcp_cup_offset으로 컵 밀림을 빼고 나눈다
+        - 1·6번 칸의 App / Ret_Up 손목 각도는 그 칸 1줄 모서리 rz를 따라간다 (칸 위에서 미리 돌려 둠)
+        - App / Ret / Ret_Up 위치는 그 칸 1줄 위치 기준 (기존 규칙과 같은 오프셋)
+        - 2줄 양끝 Ret: 그리퍼가 바라보는 방향(손목 rz)으로 60mm 후퇴. rz ±10이면 기존 80° 후퇴와 같다
+        네 모서리가 직사각형이고 1줄 모서리 rz 0, 2줄 모서리 rz ±10인 DB면 기존 방식과 결과가 같다.
         """
         corner = {(i, r): self.points_dict[f"PIC{i}_{r}_Up_L"] for i in (1, 6) for r in (1, 2)}
         rx, ry = 90.0, 0.0
-        cos_80, sin_80 = 0.173648, 0.984807
+        ox, oy = self.pic_tcp_cup_offset
 
         def lerp(a, b, t):
             return a + (b - a) * t
+
+        def rz0_xy(p):
+            """손목 rz로 티칭한 TCP → 같은 컵 위치를 손목 0°로 놓는 TCP (x, y)"""
+            c, s = math.cos(math.radians(p[5])), math.sin(math.radians(p[5]))
+            return p[0] + (c - 1) * ox - s * oy, p[1] + s * ox + (c - 1) * oy
+
+        base = {k: rz0_xy(v) for k, v in corner.items()}
 
         for i in range(1, 7):
             t = (i - 1) / 5
@@ -327,25 +342,25 @@ class RobotPointsManager:
             for r in (1, 2):
                 taught = self.points_dict.get(f"PIC{i}_{r}_Up_L")
                 up[r] = list(taught[:6]) if taught else [
-                    lerp(corner[1, 1][0], corner[6, 1][0], t),
-                    lerp(corner[1, r][1], corner[6, r][1], t),
+                    lerp(base[1, 1][0], base[6, 1][0], t),
+                    lerp(base[1, r][1], base[6, r][1], t),
                     lerp(corner[1, r][2], corner[6, r][2], t),
                     rx, ry, 0.0,
                 ]
             x, y, z = up[1][:3]
+            col_rz = up[1][5]  # 1·6번 칸은 1줄 모서리 rz, 가운데 칸은 0
             point_defs = {
-                f"PIC{i}_App_L": [x, y + 30, z + 130, rx, ry, 0.0],
-                f"PIC{i}_1_Ret_L": [x, y + 60, z - 30, rx, ry, up[1][5]],
+                f"PIC{i}_App_L": [x, y + 30, z + 130, rx, ry, col_rz],
+                f"PIC{i}_1_Ret_L": [x, y + self.pic_1_ret_y_offset, z - 30, rx, ry, up[1][5]],
                 f"PIC{i}_2_Ret_L": [up[2][0], y + 60, up[2][2] - 30, rx, ry, up[2][5]],
-                f"PIC{i}_Ret_Up_L": [x, y + 100, z + 130, rx, ry, 0.0],
+                f"PIC{i}_Ret_Up_L": [x, y + 100, z + 130, rx, ry, col_rz],
             }
             for r in (1, 2):
                 point_defs[f"PIC{i}_{r}_Up_L"] = up[r]
                 point_defs[f"PIC{i}_{r}_Place_L"] = up[r][:2] + [up[r][2] - 30] + up[r][3:6]
-            if i in (1, 6):  # 2줄 양끝은 옆 칸을 피해 80° 비스듬히 후퇴 (운영 코드와 같은 식)
-                sign = -1 if i == 1 else 1
-                x2, y2, z2 = up[2][:3]
-                point_defs[f"PIC{i}_2_Ret_L"] = [x2 + sign * 60 * cos_80, y2 + 60 * sin_80, z2 - 30, rx, ry, up[2][5]]
+            if i in (1, 6):  # 2줄 양끝: 그리퍼 방향(손목 rz)으로 60mm 후퇴 → 옆 칸 컵을 피함
+                x2, y2, z2, a = up[2][0], up[2][1], up[2][2], math.radians(up[2][5])
+                point_defs[f"PIC{i}_2_Ret_L"] = [x2 - 60 * math.sin(a), y2 + 60 * math.cos(a), z2 - 30, rx, ry, up[2][5]]
 
             for name, pos in point_defs.items():
                 if name not in self.points_dict:
@@ -354,7 +369,8 @@ class RobotPointsManager:
 
 class SlimPointsManager(RobotPointsManager):
     """BrewX Slim: DB/PIC 계산은 BrewX와 동일, 상대 좌표만 다름 (baris-brew-station-v3 slim.py 기준)"""
-    pic_corner_mode = False  # SLIM 계열은 기존 방식 유지 (운영 SlimPointsManager와 동일)
+    pic_corner_mode = True  # SLIM도 네 모서리 방식 (픽업존 계산은 BREWX와 같음)
+    pic_1_ret_y_offset = 100  # 운영 SlimPointsManager와 동일
 
     def relative_defs(self):
         x_offset_ret, y_offset_ret = self.cof_offset(210)
