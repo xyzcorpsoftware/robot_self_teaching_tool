@@ -265,7 +265,15 @@ class BrewXService:
             # 조정값을 기준점 4개에 일관되게 저장해야 재계산 후에도 유지된다. (rx,ry,rz는 각 점 값 유지)
             base_names = ("PIC1_1_Up_L", "PIC1_2_Up_L", "PIC6_1_Up_L", "PIC6_2_Up_L")
             base = {n: self._get_point(n) for n in base_names}
-            if up_name in ("PIC1_2_Up_L", "PIC6_1_Up_L") and all(base.values()):
+            corner_mode = getattr(self.points_manager, "pic_corner_mode", False)
+            if corner_mode and up_name in base_names:
+                # 네 모서리 방식(BREWX): 티칭한 모서리 하나만 저장 → 그 칸 Place·가운데 칸 재계산
+                self.points_manager.update_point_in_db(up_name, up_pose)
+                self.points_manager.reload_points()
+                up = self._get_point(up_name)
+                pl = self._get_point(saved_point_name)
+                print(f"[SEQ][PIC] corner {up_name} Up={up[:3] if up else None} Place={pl[:3] if pl else None}")
+            elif up_name in ("PIC1_2_Up_L", "PIC6_1_Up_L") and all(base.values()):
                 a1, b1, c = base["PIC1_1_Up_L"][:3]
                 a2, b2 = base["PIC6_1_Up_L"][0], base["PIC1_2_Up_L"][1]
                 if up_name == "PIC1_2_Up_L":

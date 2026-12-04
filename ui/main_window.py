@@ -553,13 +553,17 @@ class MainWindow(QDialog):
 
             self._pic2_row_layout.addStretch(1)
 
-            btn_pic2 = QPushButton("pickupzone front")
-            btn_pic2.setObjectName("btn_pic2")
-            btn_pic2.setFixedHeight(40)
-            btn_pic2.clicked.connect(lambda _, n="pic2": self._on_brew_button_clicked("pic", n))
-            self._pic2_row_layout.addWidget(btn_pic2)
+            if self.use_sequence_mode:
+                # BREWX/SLIM: 픽업존 네 모서리 (왼쪽 6번 칸, 오른쪽 1번 칸, 위 1줄, 아래 2줄)
+                self._pic2_row_layout.addLayout(self._make_pic_corner_grid())
+            else:
+                btn_pic2 = QPushButton("pickupzone front")
+                btn_pic2.setObjectName("btn_pic2")
+                btn_pic2.setFixedHeight(40)
+                btn_pic2.clicked.connect(lambda _, n="pic2": self._on_brew_button_clicked("pic", n))
+                self._pic2_row_layout.addWidget(btn_pic2)
 
-        if self._pic1_row_layout is not None:
+        if self._pic1_row_layout is not None and not self.use_sequence_mode:
             self._pic1_row_layout.addStretch(1)
 
             btn_pic1 = QPushButton("pickupzone back")
@@ -568,6 +572,30 @@ class MainWindow(QDialog):
             btn_pic1.clicked.connect(lambda _, n="pic1": self._on_brew_button_clicked("pic", n))
             self._pic1_row_layout.addWidget(btn_pic1)
 
+
+    def _make_pic_corner_grid(self):
+        """
+        [(6,1)]         [(1,1)]
+        [(6,2)]  · · ·  [(1,2)]
+        네 모서리 방식이 아니면(SLIM 계열) 기존처럼 (1,2)·(6,1)만 티칭 → (1,1)·(6,2) 비활성
+        """
+        corner_mode = getattr(self.points_manager, "pic_corner_mode", False)
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        for col, slot in ((0, "6"), (2, "1")):
+            for row in (1, 2):
+                btn = QPushButton(f"({slot},{row})")
+                btn.setObjectName(f"btn_pic{slot}{row}_dynamic")
+                btn.setFixedSize(70, 40)
+                btn.clicked.connect(lambda _, n=f"pic{slot}{row}": self._on_brew_button_clicked("pic", n))
+                if not corner_mode and f"{slot}{row}" in ("11", "62"):
+                    btn.setEnabled(False)
+                    btn.setToolTip("이 기종은 (1,2)·(6,1)만 티칭 (나머지 두 모서리는 자동 계산)")
+                grid.addWidget(btn, row - 1, col)
+        dots = QLabel("· · ·")
+        dots.setAlignment(Qt.AlignCenter)
+        grid.addWidget(dots, 0, 1, 2, 1)
+        return grid
 
     def _on_brew_button_clicked(self, component_cd: str, label: str):
         print(f"[BrewUI] clicked component_cd={component_cd}, label={label}")
@@ -609,8 +637,8 @@ class MainWindow(QDialog):
         if n == "pic2":
             return "pic61"
 
-        # Direct pass-through for legacy labels
-        if n in ("home", "pic12", "pic61"):
+        # Direct pass-through for legacy labels (+ 네 모서리 pic11·pic12·pic61·pic62)
+        if n == "home" or re.fullmatch(r"pic[16][12]", n):
             return n
 
         # Pass-through for cup/ice/pow/cof with number
