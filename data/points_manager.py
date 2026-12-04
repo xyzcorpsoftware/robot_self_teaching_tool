@@ -262,6 +262,9 @@ class RobotPointsManager:
             }
 
             for name, pos in point_defs.items():
+                # 2열 양끝 Ret은 아래 특수 Ret(80° 비스듬히)으로 계산 (운영 코드와 동일)
+                if name in ("PIC1_2_Ret_L", "PIC6_2_Ret_L"):
+                    continue
                 if name.startswith("PIC1_2_"):
                     rz_i = rz_1_2
                 elif name.startswith("PIC6_2_"):
