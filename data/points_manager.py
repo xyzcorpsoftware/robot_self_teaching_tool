@@ -24,8 +24,8 @@ class RobotPointsManager:
     # 픽업존 네 모서리 방식 (BREWX): 네 모서리(1_1, 1_2, 6_1, 6_2)는 티칭한 위치 그대로, 가운데 칸은 등분.
     # False면 기존 방식(네 모서리를 직사각형으로 보고 숫자 5개로 계산, pic12·pic61 두 칸 티칭) - SLIM 계열
     pic_corner_mode = True
-    # 1줄 놓고 로봇 쪽으로 빠지는 거리 (운영 코드와 동일: BREWX 60, SLIM 100)
-    pic_1_ret_y_offset = 60
+    # 1줄 놓고 빠지는 거리 (그리퍼 방향). 100이면 Ret_Up(1줄 y+100) 바로 아래라 수직으로 올라간다. BREWX·SLIM 같음
+    pic_1_ret_y_offset = 100
     # 손목 0°일 때 TCP → 컵 중심 (베이스 x, y mm). tools/tcp_rz_check.py로 측정.
     # 손목을 돌린 모서리(예: ±15°) 값에서 컵 밀림을 빼고 가운데 칸을 나누는 데만 쓴다. (0, 0)이면 보정 없음
     pic_tcp_cup_offset = (0.0, 0.0)
@@ -349,11 +349,14 @@ class RobotPointsManager:
                 ]
             x, y, z = up[1][:3]
             col_rz = up[1][5]  # 1·6번 칸은 1줄 모서리 rz, 가운데 칸은 0
+            a1, d1 = math.radians(col_rz), self.pic_1_ret_y_offset
+            # 1줄: 그리퍼 방향(손목 rz)으로 후퇴. 가운데 칸(rz 0)은 +Y로 똑바로. Ret_Up은 그 바로 위 (수직 상승)
+            rx1, ry1 = x - d1 * math.sin(a1), y + d1 * math.cos(a1)
             point_defs = {
                 f"PIC{i}_App_L": [x, y + 30, z + 130, rx, ry, col_rz],
-                f"PIC{i}_1_Ret_L": [x, y + self.pic_1_ret_y_offset, z - 30, rx, ry, up[1][5]],
+                f"PIC{i}_1_Ret_L": [rx1, ry1, z - 30, rx, ry, col_rz],
                 f"PIC{i}_2_Ret_L": [up[2][0], y + 60, up[2][2] - 30, rx, ry, up[2][5]],
-                f"PIC{i}_Ret_Up_L": [x, y + 100, z + 130, rx, ry, col_rz],
+                f"PIC{i}_Ret_Up_L": [rx1, ry1, z + 130, rx, ry, col_rz],
             }
             for r in (1, 2):
                 point_defs[f"PIC{i}_{r}_Up_L"] = up[r]
@@ -370,7 +373,6 @@ class RobotPointsManager:
 class SlimPointsManager(RobotPointsManager):
     """BrewX Slim: DB/PIC 계산은 BrewX와 동일, 상대 좌표만 다름 (baris-brew-station-v3 slim.py 기준)"""
     pic_corner_mode = True  # SLIM도 네 모서리 방식 (픽업존 계산은 BREWX와 같음)
-    pic_1_ret_y_offset = 100  # 운영 SlimPointsManager와 동일
 
     def relative_defs(self):
         x_offset_ret, y_offset_ret = self.cof_offset(210)
