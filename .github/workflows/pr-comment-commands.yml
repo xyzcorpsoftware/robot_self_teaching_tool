@@ -31,7 +31,11 @@ jobs:
       (github.event.comment.author_association == 'OWNER' ||
        github.event.comment.author_association == 'MEMBER' ||
        github.event.comment.author_association == 'COLLABORATOR')
-    runs-on: ubuntu-latest
+    # The org's self-hosted runners, behind the same knob as sync-task-board.yml in this repo,
+    # so one variable moves both. It was pinned to ubuntu-latest from 2026-04-21 (aec12a5)
+    # and billed every keyword comment in every sender to the Free minute cap (#8392);
+    # task-management's workflow-permissions-guards.test.sh now fails on any hosted label in a template.
+    runs-on: ${{ vars.ACTIONS_RUNNER || 'self-hosted' }}
     # The installation token it mints expires in 60 minutes; this job takes seconds.
     timeout-minutes: 5
     # Nothing here touches this repo through GITHUB_TOKEN.
@@ -64,7 +68,7 @@ jobs:
 
       - name: Mint the sender App token (task board only)
         id: sender-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ env.SENDER_APP_CLIENT_ID }}
           private-key: ${{ secrets.TASK_SYNC_SENDER_APP_PRIVATE_KEY }}
