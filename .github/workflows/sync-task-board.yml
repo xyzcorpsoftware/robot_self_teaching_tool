@@ -64,6 +64,16 @@ jobs:
       # 'qa'. So on a repo that needs "done" it is load-bearing configuration, not
       # a stray variable safe to prune during cleanup.
       DEVELOP_COLUMN: ${{ vars.TASK_SYNC_DEVELOP_COLUMN || 'qa' }}
+      # Column a release/* merge lands in, per-repo for the same reason. The default,
+      # 'deploy-wait', leaves the ticket open for whoever closes it after the prod
+      # deploy. A repo whose work item is finished once it reaches the release branch
+      # (lounge-x-app: the per-version Release ticket carries the deploy state, so a
+      # Task waiting for the deploy is just a ticket someone closes by hand) sets "done"
+      # and the sync closes it. Same rules as DEVELOP_COLUMN: the variable is the only
+      # sanctioned way to differ, and on such a repo it is load-bearing, not prunable.
+      # Mind that a PR runs the workflow copy of its BASE branch, so a release branch
+      # keeps the behaviour of the copy it was cut with.
+      RELEASE_COLUMN: ${{ vars.TASK_SYNC_RELEASE_COLUMN || 'deploy-wait' }}
       PR_BODY: ${{ github.event.pull_request.body }}
       PR_URL: ${{ github.event.pull_request.html_url }}
       PR_TITLE: ${{ github.event.pull_request.title }}
@@ -101,7 +111,7 @@ jobs:
 
       - name: Mint the sender App token (task board only)
         id: sender-token
-        uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ env.SENDER_APP_CLIENT_ID }}
           private-key: ${{ secrets.TASK_SYNC_SENDER_APP_PRIVATE_KEY }}
@@ -113,6 +123,22 @@ jobs:
           SENDER_TOKEN: ${{ steps.sender-token.outputs.token }}
           GITHUB_READ_TOKEN: ${{ github.token }}
         run: |
+          # Validate a repo-chosen column here rather than letting the receiver reject
+          # it: a typo in the repo variable would otherwise fail every such merge in
+          # this repo, and the sender is where the operator can still see why. Sets
+          # DEFAULT_COLUMN instead of printing it, so the ::warning:: stays on stdout.
+          pick_column() { # <variable name> <its value> <column to fall back to>
+            case "$2" in
+              backlog|design|dev|qa|deploy-wait|done)
+                DEFAULT_COLUMN="$2"
+                ;;
+              *)
+                echo "::warning::Repo variable $1='$2' is not a valid column. Falling back to '$3'."
+                DEFAULT_COLUMN="$3"
+                ;;
+            esac
+          }
+
           # --- Determine default action from branch + event ---
           if [ "$PR_ACTION" = "opened" ]; then
             DEFAULT_ACTION="comment"
@@ -123,22 +149,11 @@ jobs:
             case "$PR_BASE" in
               develop)
                 DEFAULT_ACTION="move"
-                # Validate here rather than letting the receiver reject it: a typo in
-                # the repo variable would otherwise fail every develop merge in this
-                # repo, and the sender is where the operator can still see why.
-                case "$DEVELOP_COLUMN" in
-                  backlog|design|dev|qa|deploy-wait|done)
-                    DEFAULT_COLUMN="$DEVELOP_COLUMN"
-                    ;;
-                  *)
-                    echo "::warning::Repo variable TASK_SYNC_DEVELOP_COLUMN='${DEVELOP_COLUMN}' is not a valid column. Falling back to 'qa'."
-                    DEFAULT_COLUMN="qa"
-                    ;;
-                esac
+                pick_column TASK_SYNC_DEVELOP_COLUMN "$DEVELOP_COLUMN" qa
                 ;;
               release/*)
                 DEFAULT_ACTION="move"
-                DEFAULT_COLUMN="deploy-wait"
+                pick_column TASK_SYNC_RELEASE_COLUMN "$RELEASE_COLUMN" deploy-wait
                 ;;
               main|master)
                 DEFAULT_ACTION="move"
